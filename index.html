@@ -1,0 +1,495 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Lambda SSE Streaming Test</title>
+    <style>
+      @import url("https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=Space+Grotesk:wght@400;600;700&display=swap");
+
+      :root {
+        --retro-bg: #1a1a1a;
+        --retro-card: #2d2d2d;
+        --retro-accent: #ff6b35;
+        --retro-secondary: #4ecdc4;
+        --retro-tertiary: #ffe66d;
+        --retro-text: #f4f4f4;
+        --retro-text-dim: #b8b8b8;
+        --retro-border: #444;
+        --retro-glow: #ff6b35;
+        --retro-success: #4ecdc4;
+        --retro-error: #ff4757;
+        --retro-warning: #ffa726;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        font-family: "Space Grotesk", sans-serif;
+        background: var(--retro-bg);
+        color: var(--retro-text);
+        max-width: 900px;
+        margin: 0 auto;
+        padding: 30px 20px;
+        background-image: radial-gradient(
+            circle at 25% 25%,
+            #ff6b3520 0%,
+            transparent 50%
+          ),
+          radial-gradient(circle at 75% 75%, #4ecdc420 0%, transparent 50%);
+        min-height: 100vh;
+        position: relative;
+      }
+
+      body::before {
+        content: "";
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        background: repeating-linear-gradient(
+          0deg,
+          transparent,
+          transparent 2px,
+          rgba(255, 107, 53, 0.03) 2px,
+          rgba(255, 107, 53, 0.03) 4px
+        );
+        pointer-events: none;
+        z-index: 1;
+      }
+
+      h1 {
+        text-align: center;
+        font-weight: 700;
+        font-size: 2.5em;
+        margin-bottom: 40px;
+        background: linear-gradient(
+          135deg,
+          var(--retro-accent),
+          var(--retro-secondary)
+        );
+        -webkit-background-clip: text;
+        -webkit-text-fill-color: transparent;
+        background-clip: text;
+        text-shadow: 0 0 30px rgba(255, 107, 53, 0.5);
+        position: relative;
+        z-index: 2;
+      }
+
+      .container {
+        background: var(--retro-card);
+        border: 2px solid var(--retro-border);
+        border-radius: 12px;
+        padding: 20px;
+        margin: 20px 0;
+        box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3),
+          inset 0 1px 0 rgba(255, 255, 255, 0.1);
+        position: relative;
+        z-index: 2;
+        backdrop-filter: blur(10px);
+      }
+
+      .container::before {
+        content: "";
+        position: absolute;
+        top: -2px;
+        left: -2px;
+        right: -2px;
+        bottom: -2px;
+        background: linear-gradient(
+          45deg,
+          var(--retro-accent),
+          var(--retro-secondary),
+          var(--retro-tertiary)
+        );
+        border-radius: 12px;
+        z-index: -1;
+        opacity: 0.1;
+      }
+
+      .response-wrapper {
+        background: #1e1e1e;
+        border: 2px solid var(--retro-border);
+        border-radius: 8px;
+        padding: 20px;
+        min-height: 250px;
+        font-family: "JetBrains Mono", monospace;
+        font-size: 14px;
+        line-height: 1.6;
+        color: var(--retro-secondary);
+        box-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.3);
+        position: relative;
+        overflow-y: auto;
+        max-height: 500px;
+      }
+
+      .response-content {
+        display: inline;
+        white-space: pre-wrap;
+        word-wrap: break-word;
+      }
+
+      .response-prompt {
+        color: var(--retro-accent);
+        font-weight: bold;
+        display: inline;
+      }
+
+      .response-cursor {
+        color: var(--retro-accent);
+        animation: blink 1s infinite;
+        display: inline-block;
+        margin-left: 2px;
+      }
+
+      @keyframes blink {
+        0%,
+        50% {
+          opacity: 1;
+        }
+        51%,
+        100% {
+          opacity: 0;
+        }
+      }
+
+      .status {
+        margin: 15px 0;
+        font-weight: 600;
+        padding: 10px 15px;
+        border-radius: 6px;
+        border-left: 4px solid var(--retro-accent);
+        background: rgba(255, 107, 53, 0.1);
+        text-transform: uppercase;
+        letter-spacing: 0.5px;
+        font-size: 14px;
+        transition: all 0.3s ease;
+      }
+
+      .connected {
+        color: var(--retro-success);
+        border-left-color: var(--retro-success);
+        background: rgba(78, 205, 196, 0.1);
+        box-shadow: 0 0 20px rgba(78, 205, 196, 0.2);
+      }
+
+      .error {
+        color: var(--retro-error);
+        border-left-color: var(--retro-error);
+        background: rgba(255, 71, 87, 0.1);
+        box-shadow: 0 0 20px rgba(255, 71, 87, 0.2);
+      }
+
+      .info {
+        color: var(--retro-warning);
+        border-left-color: var(--retro-warning);
+        background: rgba(255, 167, 38, 0.1);
+        box-shadow: 0 0 20px rgba(255, 167, 38, 0.2);
+      }
+
+      button {
+        background: linear-gradient(135deg, var(--retro-accent), #e55a2b);
+        color: white;
+        border: none;
+        padding: 12px 24px;
+        border-radius: 6px;
+        cursor: pointer;
+        font-family: "Space Grotesk", sans-serif;
+        font-weight: 600;
+        font-size: 14px;
+        text-transform: uppercase;
+        letter-spacing: 0.5px;
+        margin: 0 10px 10px 0;
+        transition: all 0.3s ease;
+        box-shadow: 0 4px 15px rgba(255, 107, 53, 0.3);
+        position: relative;
+        overflow: hidden;
+      }
+
+      button::before {
+        content: "";
+        position: absolute;
+        top: 0;
+        left: -100%;
+        width: 100%;
+        height: 100%;
+        background: linear-gradient(
+          90deg,
+          transparent,
+          rgba(255, 255, 255, 0.2),
+          transparent
+        );
+        transition: left 0.5s;
+      }
+
+      button:hover::before {
+        left: 100%;
+      }
+
+      button:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 6px 20px rgba(255, 107, 53, 0.4);
+      }
+
+      button:active {
+        transform: translateY(0);
+      }
+
+      button:disabled {
+        background: var(--retro-border);
+        cursor: not-allowed;
+        transform: none;
+        box-shadow: none;
+      }
+
+      button:disabled::before {
+        display: none;
+      }
+
+      input {
+        width: 100%;
+        padding: 12px 16px;
+        margin: 10px 0;
+        border: 2px solid var(--retro-border);
+        border-radius: 6px;
+        background: #1e1e1e;
+        color: var(--retro-text);
+        font-family: "JetBrains Mono", monospace;
+        font-size: 14px;
+        transition: all 0.3s ease;
+      }
+
+      input:focus {
+        outline: none;
+        border-color: var(--retro-accent);
+        box-shadow: 0 0 0 3px rgba(255, 107, 53, 0.2);
+        background: #252525;
+      }
+
+      input::placeholder {
+        color: var(--retro-text-dim);
+      }
+
+      label {
+        display: block;
+        margin-bottom: 8px;
+        font-weight: 600;
+        color: var(--retro-secondary);
+        text-transform: uppercase;
+        font-size: 12px;
+        letter-spacing: 1px;
+      }
+
+      h3 {
+        color: var(--retro-tertiary);
+        font-weight: 600;
+        margin-bottom: 20px;
+        font-size: 18px;
+        text-transform: uppercase;
+        letter-spacing: 1px;
+      }
+
+      .streaming {
+        animation: pulse 2s ease-in-out infinite;
+      }
+
+      @keyframes pulse {
+        0%,
+        100% {
+          opacity: 1;
+        }
+        50% {
+          opacity: 0.8;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <h1>AWS Lambda FunctionURL SSE Streaming</h1>
+
+    <div class="container">
+      <label for="lambdaUrl">Lambda Function URL:</label>
+      <input
+        type="url"
+        id="lambdaUrl"
+        placeholder="https://your-lambda-url.lambda-url.region.on.aws/"
+      />
+
+      <button id="startBtn" onclick="startStream()">Start Streaming</button>
+      <button id="stopBtn" onclick="stopStream()" disabled>Stop Stream</button>
+
+      <div id="status" class="status">Ready to connect</div>
+    </div>
+
+    <div class="container">
+      <h3>Streaming Response:</h3>
+      <div id="response" class="response-wrapper">
+        <span class="response-prompt">&gt; </span
+        ><span id="responseContent" class="response-content"
+          >Click "Start Streaming" to begin...</span
+        ><span id="cursor" class="response-cursor">█</span>
+      </div>
+    </div>
+
+    <script>
+      let eventSource = null;
+      let chunkCount = 0;
+      let isStreaming = false;
+
+      function startStream() {
+        const url = document.getElementById("lambdaUrl").value.trim();
+        if (!url) {
+          alert("Please enter a Lambda URL");
+          return;
+        }
+
+        // Validate URL format
+        try {
+          new URL(url);
+        } catch (e) {
+          alert("Please enter a valid URL");
+          return;
+        }
+
+        // Reset UI
+        document.getElementById("responseContent").textContent = "";
+        document.getElementById("startBtn").disabled = true;
+        document.getElementById("stopBtn").disabled = false;
+        document.getElementById("response").classList.add("streaming");
+        chunkCount = 0;
+        isStreaming = true;
+        updateStatus("Connecting...", "info");
+
+        try {
+          // Create EventSource connection
+          eventSource = new EventSource(url);
+
+          eventSource.onopen = function () {
+            updateStatus("Connected - streaming started", "connected");
+          };
+
+          eventSource.onmessage = function (event) {
+            try {
+              const data = JSON.parse(event.data);
+              chunkCount++;
+
+              // Append word to response area
+              const responseContent =
+                document.getElementById("responseContent");
+              responseContent.textContent += data.word;
+
+              // Auto-scroll to bottom if content overflows
+              const responseWrapper = document.getElementById("response");
+              responseWrapper.scrollTop = responseWrapper.scrollHeight;
+
+              updateStatus(`Word ${data.index + 1}/${data.total}`, "connected");
+            } catch (e) {
+              console.error("Error parsing message:", e);
+              console.log("Raw message:", event.data);
+            }
+          };
+
+          eventSource.addEventListener("done", function (event) {
+            updateStatus(
+              `Stream completed - received ${chunkCount} words`,
+              "info"
+            );
+            stopStream();
+          });
+
+          eventSource.addEventListener("error", function (event) {
+            try {
+              const data = JSON.parse(event.data);
+              updateStatus(`Error: ${data.error}`, "error");
+            } catch (e) {
+              updateStatus("Stream error occurred", "error");
+            }
+            stopStream();
+          });
+
+          eventSource.onerror = function (error) {
+            if (isStreaming) {
+              updateStatus(
+                "Connection error - check console for details",
+                "error"
+              );
+              console.error("EventSource error:", error);
+            }
+            stopStream();
+          };
+        } catch (e) {
+          updateStatus(`Failed to create connection: ${e.message}`, "error");
+          stopStream();
+        }
+      }
+
+      function stopStream() {
+        isStreaming = false;
+        if (eventSource) {
+          eventSource.close();
+          eventSource = null;
+        }
+        document.getElementById("startBtn").disabled = false;
+        document.getElementById("stopBtn").disabled = true;
+        document.getElementById("response").classList.remove("streaming");
+
+        if (chunkCount > 0) {
+          updateStatus(`Stream stopped - received ${chunkCount} words`, "info");
+        } else {
+          updateStatus("Stream stopped", "info");
+        }
+      }
+
+      function updateStatus(message, type) {
+        const statusDiv = document.getElementById("status");
+        statusDiv.textContent = message;
+        statusDiv.className = `status ${type}`;
+      }
+
+      // Handle page unload to clean up connection
+      window.addEventListener("beforeunload", function () {
+        if (eventSource) {
+          eventSource.close();
+        }
+      });
+    </script>
+
+    <footer
+      style="
+        text-align: center;
+        margin-top: 40px;
+        padding: 20px;
+        border-top: 1px solid var(--retro-border);
+        color: var(--retro-text-dim);
+        font-size: 0.9em;
+      "
+    >
+      Created by
+      <a
+        href="https://arifulislamat.com"
+        target="_blank"
+        style="
+          color: var(--retro-accent);
+          text-decoration: none;
+          font-weight: 600;
+        "
+        >Ariful Islam</a
+      >
+      <br />
+      <small style="margin-top: 10px; display: block;">
+        Licensed under the 
+        <a
+          href="./LICENSE"
+          target="_blank"
+          style="
+            color: var(--retro-secondary);
+            text-decoration: none;
+          "
+        >MIT License</a>
+      </small>
+    </footer>
+  </body>
+</html>
